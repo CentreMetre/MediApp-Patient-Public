@@ -1,0 +1,222 @@
+<th:block th:fragment="appointmentLookup">
+    <div class="govuk-heading-xl">
+        <p>Appointments</p>
+    </div>
+
+
+    <div id="patient-lookup" th:insert="~{fragments/patient-lookup :: patientLookup}">
+    </div>
+
+    <form class="govuk-form-group">
+        <div class="govuk-form-group">
+            <label class="govuk-label govuk-label--m" for="appointment-status-select">
+                Select appointment status
+            </label>
+            <select class="govuk-select" id="appointment-status-select" name="appointmentStatus">
+                <option value="SCHEDULED" selected>Scheduled</option>
+                <option value="FULFILLED">Fulfilled</option>
+                <option value="CANCELLED">Cancelled</option>
+                <option value="DID_NOT_ATTEND">Did Not Attend</option>
+                <option value="RESCHEDULED">Rescheduled</option>
+                <option value="RESCHEDULE_REQUESTED">Reschedule Requested</option>
+            </select>
+        </div>
+    </form>
+
+    <div class="govuk-body" id="rescheduled-cards" hidden><!--reschedule cards go here if button in title of card is pressed-->
+        <hr class="govuk-section-break govuk-section-break--xl govuk-section-break--visible">
+    </div>
+
+    <div class="govuk-body">
+        <h2 class="govuk-label--l">Search Results</h2>
+        <p id="searching-confirmation">No search performed yet.</p>
+    </div>
+
+    <div id="appointment-container" class="scroll-box govuk-body">
+
+    </div>
+
+    <input id="selected-appointment-id" hidden />
+
+    <form action="" method="post" class="govuk-form-group" id="appointment-form" hidden>
+        <h2 class="govuk-heading-m">Appointment Details</h2>
+
+        <input type="hidden" id="csrf-token" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+
+        <!-- Hidden inputs populated by patient lookup and used for appointment creation -->
+        <input id="patient-name" name="patientName" hidden/> <!--not strictly needed-->
+        <input id="nhs-number" name="nhsNumber" hidden/>
+
+        <div class="govuk-form-group">
+            <label class="govuk-label" for="appointment-date">Appointment Date</label>
+            <input class="govuk-input" id="appointment-date" name="appointmentDate" type="date" required>
+        </div>
+
+        <div class="govuk-form-group">
+            <label class="govuk-label" for="appointment-time">Appointment Time</label>
+            <input class="govuk-input" id="appointment-time" name="appointmentTime" type="time" required>
+        </div>
+
+        <div class="govuk-form-group">
+            <label class="govuk-label" for="location">Location</label>
+            <input class="govuk-input" id="location" name="location" type="text" required>
+        </div>
+
+        <div class="govuk-form-group" style="position: relative;">
+            <label class="govuk-label" for="clinician-search">Clinician</label>
+            <input
+                    class="govuk-input"
+                    id="clinician-search"
+                    name="clinicianName"
+                    type="text"
+                    autocomplete="off"
+                    placeholder="Search for a doctor"
+                    required
+            >
+            <input type="hidden" id="clinician-id" name="clinicianId" required/>
+
+            <ul id="clinician-dropdown"
+                class="govuk-list govuk-list--bullet"
+                style="position: absolute; background: white; border: 1px solid #b1b4b6; max-height: 150px; overflow-y: auto; width: 100%; z-index: 1000; display: none; padding-left: 0;">
+                <!-- Dropdown with doctors is placed here -->
+            </ul>
+        </div>
+
+        <div class="govuk-form-group">
+            <label class="govuk-label" for="title">Appointment Title</label>
+            <textarea class="govuk-textarea" id="title" name="title" rows="1" required></textarea>
+        </div>
+
+        <div class="govuk-form-group">
+            <label class="govuk-label" for="description">Description</label>
+            <textarea class="govuk-textarea" id="description" name="description" rows="4" required></textarea>
+        </div>
+
+        <div class="govuk-form-group">
+            <button type="submit" class="govuk-button">Create Appointment</button>
+        </div>
+    </form>
+
+    <script type="module">
+        import { buildAppointmentCard } from '/js/appointment-card.js';
+
+        document.getElementById('appointment-status-select').addEventListener('input', async () =>
+        {
+            showAppointments()
+        });
+
+        document.getElementById('nhs-number').addEventListener('input', async () =>
+        {
+            showAppointments()
+        });
+
+        document.addEventListener('patientSelected', function(event)
+        {
+            showAppointments()
+        })
+
+        async function showAppointments()
+        {
+            const nhsNumber = document.getElementById('nhs-number').value;
+
+            document.getElementById('appointment-container').innerHTML = '';
+            document.getElementById('searching-confirmation').innerHTML = '';
+
+            const selectedStatus = document.getElementById('appointment-status-select').value;
+
+            if (!nhsNumber)
+            {
+                const warning = document.createElement('p')
+                warning.className = 'govuk-body';
+                warning.textContent = `No patient selected.`
+                document.getElementById('searching-confirmation').innerHTML = ``;
+                document.getElementById('searching-confirmation').appendChild(warning);
+                document.getElementById('appointment-container').innerHTML = ``;
+                return;
+            }
+
+            const response = await fetch(`/api/appointments/status-optional-nhs-number?status=${selectedStatus}&nhsNumber=${nhsNumber}`);
+
+            const appointments = await response.json();
+
+            if (appointments.length === 0)
+            {
+                const warning = document.createElement('p')
+                warning.className = 'govuk-warning-text';
+                warning.textContent = `No ${selectedStatus} appointments found for NHS number ${nhsNumber}.`
+
+                document.getElementById('searching-confirmation').innerHTML = ``;
+                document.getElementById('searching-confirmation').appendChild(warning);
+                document.getElementById('appointment-container').innerHTML = '';
+                return;
+            }
+
+            document.getElementById('appointment-container').innerHTML = '';
+            for (const appointment of appointments)
+            {
+                let card;
+                if (selectedStatus === 'RESCHEDULE_REQUESTED')
+                {
+                    const rescheduleButton = document.createElement('button');
+                    rescheduleButton.textContent = "Reschedule";
+                    rescheduleButton.className = 'govuk-link';
+                    rescheduleButton.type = 'button';
+                    rescheduleButton.addEventListener('click', function()
+                    {
+                        showRescheduleForm(appointment);
+                    });
+
+                    const buttons = []
+                    buttons.push(rescheduleButton);
+
+                    const card = buildAppointmentCard(appointment, buttons);
+                    document.getElementById('appointment-container').appendChild(card);
+                }
+                else
+                {
+                    card = buildAppointmentCard(appointment);
+                }
+                document.getElementById('appointment-container').appendChild(card);
+            }
+        }
+
+        function showRescheduleForm(appointment) {
+            console.log("Showing reschedule form for appointment:\n", appointment);
+            document.getElementById('patient-name').value = appointment.patientName || '';
+            document.getElementById('nhs-number').value = appointment.nhsNumber || '';
+
+            // Format date and time correctly if they come in ISO datetime format
+            if (appointment.dateTime) {
+                const dt = new Date(appointment.dateTime);
+                if (!isNaN(dt.getTime())) {
+                    // yyyy-mm-dd for date input
+                    document.getElementById('appointment-date').value = dt.toISOString().slice(0, 10);
+                    // hh:mm for time input (24h format)
+                    document.getElementById('appointment-time').value = dt.toTimeString().slice(0, 5);
+                } else {
+                    document.getElementById('appointment-date').value = '';
+                    document.getElementById('appointment-time').value = '';
+                }
+            } else {
+                document.getElementById('appointment-date').value = appointment.appointmentDate || '';
+                document.getElementById('appointment-time').value = appointment.appointmentTime || '';
+            }
+
+            document.getElementById('location').value = appointment.location || '';
+            document.getElementById('clinician-search').value = appointment.staffName || '';
+            document.getElementById('clinician-id').value = appointment.staffId || '';
+
+            document.getElementById('title').value = appointment.title || '';
+            document.getElementById('description').value = appointment.description || '';
+
+            // Set hidden selected appointment ID
+            const selectedIdInput = document.getElementById('selected-appointment-id');
+            if (selectedIdInput) {
+                selectedIdInput.value = appointment.id || '';
+            }
+
+            // Show the form
+            document.getElementById('appointment-form').hidden = false;
+        }
+    </script>
+</th:block>

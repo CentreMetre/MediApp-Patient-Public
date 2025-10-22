@@ -1,0 +1,1 @@
+SELECT 'Entered schema.sql' AS message

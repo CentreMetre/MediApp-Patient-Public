@@ -1,0 +1,1 @@
+SELECT 'Entered staff-schema.sql' AS message

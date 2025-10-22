@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/head :: commonHead('MediApp')}"></head>
+<body th:replace="~{fragments/body :: bodyOutline}">
+<th:block th:fragment="mainContent">
+    <main class="govuk-width-container">
+        <h1 class="govuk-heading-xl">Create Patient</h1>
+
+        <form method="post" id="patient-form" class="govuk-form-group">
+            <!-- NHS Number -->
+            <div class="govuk-form-group">
+                <label class="govuk-label" for="nhsNumber">NHS Number</label>
+                <input class="govuk-input" id="nhsNumber" name="nhsNumber" type="text" required />
+            </div>
+
+            <!-- First Name -->
+            <div class="govuk-form-group">
+                <label class="govuk-label" for="firstName">First Name</label>
+                <input class="govuk-input" id="firstName" name="firstName" type="text" required />
+            </div>
+
+            <!-- Middle Names -->
+            <div class="govuk-form-group">
+                <label class="govuk-label" for="middleNames">Middle Names</label>
+                <input class="govuk-input" id="middleNames" name="middleNames" type="text" />
+            </div>
+
+            <!-- Last Name -->
+            <div class="govuk-form-group">
+                <label class="govuk-label" for="lastName">Last Name</label>
+                <input class="govuk-input" id="lastName" name="lastName" type="text" required />
+            </div>
+
+            <!-- Sex -->
+            <div class="govuk-form-group">
+                <fieldset class="govuk-fieldset" aria-describedby="sex-hint">
+                    <label class="govuk-label" for="sex">
+                        Patient's Sex
+                    </label>
+                    <select class="govuk-select" id="sex" name="sex" required>
+                        <option value="">Select sex</option>
+                        <option value="MALE">Male</option>
+                        <option value="FEMALE">Female</option>
+                    </select>
+                </fieldset>
+            </div>
+
+            <!-- Date of Birth -->
+            <div class="govuk-form-group">
+                <label class="govuk-label" for="dateOfBirth">Date of Birth</label>
+                <input class="govuk-input govuk-date-input__input" id="dateOfBirth" name="dateOfBirth" type="date" required />
+            </div>
+
+            <!-- Home Address -->
+            <div class="govuk-form-group">
+                <fieldset class="govuk-fieldset">
+                    <legend class="govuk-fieldset__legend govuk-fieldset__legend--m">
+                        Home Address
+                    </legend>
+
+                    <div class="govuk-form-group">
+                        <label class="govuk-label" for="building">Building Number or Name</label>
+                        <input class="govuk-input" id="building" name="building" type="text" required />
+                    </div>
+
+                    <div class="govuk-form-group">
+                        <label class="govuk-label" for="streetName">Street Name</label>
+                        <input class="govuk-input" id="streetName" name="streetName" type="text" required />
+                    </div>
+
+                    <div class="govuk-form-group">
+                        <label class="govuk-label" for="townName">Town/City</label>
+                        <input class="govuk-input" id="townName" name="townName" type="text" required />
+                    </div>
+
+                    <div class="govuk-form-group">
+                        <label class="govuk-label" for="countyName">County</label>
+                        <input class="govuk-input" id="countyName" name="countyName" type="text" />
+                    </div>
+
+                    <div class="govuk-form-group">
+                        <label class="govuk-label" for="postcode">Postcode</label>
+                        <input class="govuk-input" id="postcode" name="postcode" type="text" required />
+                    </div>
+                </fieldset>
+            </div>
+
+            <div class="govuk-form-group">
+                <label class="govuk-label" for="phoneNumber">Phone Number</label>
+                <input class="govuk-input" id="phoneNumber" name="phoneNumber" />
+            </div>
+
+            <div class="govuk-form-group">
+                <label class="govuk-label" for="emailAddress">Email Address</label>
+                <input class="govuk-input" id="emailAddress" name="emailAddress" type="email" />
+            </div>
+
+            <div class="govuk-form-group">
+                <button class="govuk-button" type="submit">Create Patient</button>
+            </div>
+        </form>
+    </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function ()
+        {
+            const form = document.getElementById('patient-form');
+            const mainContent = document.getElementById('main-content');
+
+            // CSRF tokens assumed to be in meta tags in head (adjust if needed)
+            const csrfToken = document.querySelector('meta[name="_csrf"]').getAttribute('content');
+            const csrfHeader = document.querySelector('meta[name="_csrf_header"]').getAttribute('content');
+
+            form.addEventListener('submit', async function (e) {
+                e.preventDefault();
+
+                const homeAddress = {
+                    building: form.building.value.trim(),
+                    streetName: form.streetName.value.trim(),
+                    townName: form.townName.value.trim(),
+                    countyName: form.countyName.value.trim(),
+                    postcode: form.postcode.value.trim()
+                };
+
+                const data = {
+                    nhsNumber: form.nhsNumber.value.trim(),
+                    firstName: form.firstName.value.trim(),
+                    middleNames: form.middleNames.value.trim(),
+                    lastName: form.lastName.value.trim(),
+                    sex: form.sex.value,
+                    dateOfBirth: form.dateOfBirth.value,
+                    homeAddress: homeAddress,
+                    phoneNumber: form.phoneNumber.value.trim(),
+                    emailAddress: form.emailAddress.value.trim(),
+                };
+
+                try {
+                    const response = await fetch('/api/patients/create',
+                        {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            [csrfHeader]: csrfToken
+                        },
+                        body: JSON.stringify(data)
+                    });
+
+                    if (!response.ok) {
+                        const errorText = await response.text();
+                        throw new Error('Failed to create patient: ' + errorText);
+                    }
+
+                    const patientPasswordDTO = await response.json();
+                    const patient = patientPasswordDTO.patient;
+
+// Clear current main content
+                    mainContent.innerHTML = '';
+
+// Create heading
+                    const heading = document.createElement('h1');
+                    heading.className = 'govuk-heading-xl';
+                    heading.textContent = 'Patient Created Successfully';
+                    mainContent.appendChild(heading);
+
+// Password panel
+                    const passwordPanel = document.createElement('div');
+                    passwordPanel.className = 'govuk-panel govuk-panel--confirmation';
+
+                    const passwordPanelTitle = document.createElement('h2');
+                    passwordPanelTitle.className = 'govuk-panel__title';
+                    passwordPanelTitle.textContent = 'Generated Password';
+
+                    const passwordPanelBody = document.createElement('p');
+                    passwordPanelBody.className = 'govuk-panel__body';
+                    passwordPanelBody.textContent = patientPasswordDTO.plaintextPassword;
+
+                    passwordPanel.appendChild(passwordPanelTitle);
+                    passwordPanel.appendChild(passwordPanelBody);
+                    mainContent.appendChild(passwordPanel);
+
+                    const summaryList = document.createElement('dl');
+                    summaryList.className = 'govuk-summary-list';
+
+                    function addSummaryRow(key, value)
+                    {
+                        const row = document.createElement('div');
+                        row.className = 'govuk-summary-list__row';
+
+                        const keyElement = document.createElement('dt');
+                        keyElement.className = 'govuk-summary-list__key';
+                        keyElement.textContent = key;
+
+                        const valueElement = document.createElement('dd');
+                        valueElement.className = 'govuk-summary-list__value';
+                        valueElement.textContent = value || '-';
+
+                        row.appendChild(keyElement);
+                        row.appendChild(valueElement);
+                        summaryList.appendChild(row);
+                    }
+
+                    addSummaryRow('NHS Number', patient.nhsNumber);
+                    addSummaryRow('First Name', patient.firstName);
+                    addSummaryRow('Middle Names', patient.middleNames);
+                    addSummaryRow('Last Name', patient.lastName);
+                    addSummaryRow('Sex', patient.sex);
+                    addSummaryRow('Date of Birth', patient.dateOfBirth);
+                    addSummaryRow('Home Address', patient.homeAddress);
+
+                    addSummaryRow('Phone Number', patient.phoneNumber);
+                    addSummaryRow('Email Address', patient.emailAddress);
+
+                    mainContent.appendChild(summaryList);
+
+                } catch (err) {
+                    console.error(err);
+                    alert(err.message || 'Unknown error occurred.');
+                }
+            });
+        });
+    </script>
+
+</th:block>
+</body>
+</html>

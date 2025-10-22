@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head th:replace="~{fragments/head :: commonHead('Staff Login')}"></head>
+<body class="govuk-template__body">
+  <div class="govuk-form-group">
+    <label class="govuk-label">
+      Roles
+    </label>
+    <select class="govuk-select" id="roles" name="sort"></select>
+
+    <script>
+        fetch('/api/domain-roles')
+            .then(response => response.json())
+            .then(data => {
+                const rolesSelect = document.getElementById('roles');
+                data.forEach(role => {
+                    const option = document.createElement('option');
+                    option.value = role;
+                    option.textContent = role;
+                    rolesSelect.appendChild(option);
+                });
+            });
+    </script>
+</div>
+
+</body>
+</html>

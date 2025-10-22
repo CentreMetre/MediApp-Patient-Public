@@ -1,0 +1,241 @@
+<head th:replace="~{fragments/head :: commonHead('Create Appointment')}"></head>
+<body th:replace="~{fragments/body :: bodyOutline}">
+<th:block th:fragment="mainContent">
+    <h1 class="govuk-heading-xl">Create Appointment</h1>
+
+    <div class="govuk-body" id="search-area">
+        <div th:replace="~{fragments/patient-lookup :: patientLookup}"></div>
+    </div>
+
+
+    <!-- Appointment Form -->
+    <form action="/api/appointments/create" method="post" class="govuk-form-group" id="appointment-form" hidden>
+        <h2 class="govuk-heading-m">Appointment Details</h2>
+
+        <input type="hidden" id="csrf-token" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+
+        <!-- Hidden inputs populated by patient lookup and used for appointment creation -->
+        <input id="patient-name" name="patientName" hidden/> <!--not strictly needed-->
+        <input id="nhs-number" name="nhsNumber" hidden/>
+
+        <div class="govuk-form-group">
+            <label class="govuk-label" for="appointment-date">Appointment Date</label>
+            <input class="govuk-input" id="appointment-date" name="appointmentDate" type="date" required>
+        </div>
+
+        <div class="govuk-form-group">
+            <label class="govuk-label" for="appointment-time">Appointment Time</label>
+            <input class="govuk-input" id="appointment-time" name="appointmentTime" type="time" required>
+        </div>
+
+        <div class="govuk-form-group">
+            <label class="govuk-label" for="location">Location</label>
+            <input class="govuk-input" id="location" name="location" type="text" required>
+        </div>
+
+        <div class="govuk-form-group" style="position: relative;">
+            <label class="govuk-label" for="clinician-search">Clinician</label>
+            <input
+                    class="govuk-input"
+                    id="clinician-search"
+                    name="clinicianName"
+                    type="text"
+                    autocomplete="off"
+                    placeholder="Search for a doctor"
+                    required
+            >
+            <input type="hidden" id="clinician-id" name="clinicianId" required/>
+
+            <ul id="clinician-dropdown"
+                class="govuk-list govuk-list--bullet"
+                style="position: absolute; background: white; border: 1px solid #b1b4b6; max-height: 150px; overflow-y: auto; width: 100%; z-index: 1000; display: none; padding-left: 0;">
+                <!-- Dropdown with doctors is placed here -->
+            </ul>
+        </div>
+
+        <div class="govuk-form-group">
+            <label class="govuk-label" for="reason">Appointment Title</label>
+            <textarea class="govuk-textarea" id="reason" name="reason" rows="1" required></textarea>
+        </div>
+
+        <div class="govuk-form-group">
+            <label class="govuk-label" for="notes">Description</label>
+            <textarea class="govuk-textarea" id="notes" name="notes" rows="4" required></textarea>
+        </div>
+
+        <div class="govuk-form-group">
+            <button type="submit" class="govuk-button">Create Appointment</button>
+        </div>
+    </form>
+
+    <script type="module">
+        import { buildAppointmentCard } from '/js/appointment-card.js';
+
+        const searchInput = document.getElementById('clinician-search');
+        const dropdown = document.getElementById('clinician-dropdown');
+        const hiddenInput = document.getElementById('clinician-id');
+        const form = document.getElementById('appointment-form');
+        const mainContent = form.parentElement;  // assuming <th:block> or main container around form
+
+        document.addEventListener('patientSelected', () => {
+            if (!document.getElementById('nhs-number').value)
+            {
+                form.hidden = true; // hide appointment if there is no nhs number (falsy)
+                return;
+            }
+            form.hidden = false;
+        });
+
+        function clearDropdown() {
+            dropdown.innerHTML = '';
+            dropdown.style.display = 'none';
+        }
+
+        function fillDropdown(staffList) {
+            dropdown.innerHTML = '';
+            if (staffList.length === 0) {
+                clearDropdown();
+                return;
+            }
+            staffList.forEach(staff => {
+                const li = document.createElement('li');
+                li.textContent = `${staff.firstName} ${staff.lastName}`;
+                li.style.cursor = 'pointer';
+                li.style.padding = '6px 10px';
+
+                li.addEventListener('click', () => {
+                    searchInput.value = `${staff.firstName} ${staff.lastName}`;
+                    hiddenInput.value = staff.staffId;
+                    clearDropdown();
+                });
+
+                dropdown.appendChild(li);
+            });
+            dropdown.style.display = 'block';
+        }
+
+        async function fetchDoctors(query) {
+            try {
+                const response = await fetch(`/api/staff/names?role=DOCTOR&query=${encodeURIComponent(query)}`);
+                if (!response.ok) throw new Error('Network response not ok');
+                const doctors = await response.json();
+                fillDropdown(doctors);
+            } catch (error) {
+                console.error('Error fetching doctors:', error);
+                clearDropdown();
+            }
+        }
+
+        searchInput.addEventListener('input', () => {
+            hiddenInput.value = '';
+            fetchDoctors(searchInput.value.trim());
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!dropdown.contains(e.target) && e.target !== searchInput) {
+                clearDropdown();
+            }
+        });
+
+        form.addEventListener('submit', async function (e) {
+            e.preventDefault();
+
+            const data = {
+                patientNhsNumber: document.getElementById('nhs-number').value,
+                appointmentDateTime: document.getElementById('appointment-date').value + 'T' + document.getElementById('appointment-time').value,
+                staffId: document.getElementById('clinician-id').value,
+                staffName: document.getElementById('clinician-search').value,
+                location: document.getElementById('location').value,
+                title: document.getElementById('reason').value,
+                description: document.getElementById('notes').value
+            };
+
+            const csrfToken = document.querySelector('meta[name="_csrf"]').getAttribute('content');
+            const csrfHeader = document.querySelector('meta[name="_csrf_header"]').getAttribute('content');
+
+            try {
+                const response = await fetch('/api/appointments/create', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        [csrfHeader]: csrfToken
+                    },
+                    body: JSON.stringify(data)
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to create appointment: ' + response.statusText);
+                }
+
+                const appointment = await response.json();
+
+                // Replace form with appointment details display
+                mainContent.innerHTML = '';
+
+                const heading = document.createElement('h1');
+                heading.className = 'govuk-heading-xl';
+                heading.textContent = 'Appointment Created Successfully';
+                mainContent.appendChild(heading);
+
+                function formatDateTime(dateTimeStr) {
+                    const dt = new Date(dateTimeStr);
+                    return dt.toLocaleString('en-GB', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short'
+                    });
+                }
+
+                const detailsList = document.createElement('dl');
+                detailsList.className = 'govuk-summary-list';
+
+                function addDetail(term, description) {
+                    const div = document.createElement('div');
+                    div.className = 'govuk-summary-list__row';
+
+                    const dt = document.createElement('dt');
+                    dt.className = 'govuk-summary-list__key';
+                    dt.textContent = term;
+
+                    const dd = document.createElement('dd');
+                    dd.className = 'govuk-summary-list__value';
+                    dd.textContent = description || '-';
+
+                    div.appendChild(dt);
+                    div.appendChild(dd);
+                    detailsList.appendChild(div);
+                }
+
+                addDetail('Appointment ID', appointment.id);
+                addDetail('Date & Time', formatDateTime(appointment.dateTime));
+                addDetail('Clinician', appointment.staffName);
+                addDetail('Location', appointment.location);
+                addDetail('Title', appointment.title);
+                addDetail('Description', appointment.description);
+                addDetail('Status', appointment.status);
+
+                if (appointment.dateTimeRescheduledTo) {
+                    addDetail('Rescheduled To', formatDateTime(appointment.dateTimeRescheduledTo));
+                }
+                if (appointment.idRescheduledTo) {
+                    addDetail('Rescheduled Appointment ID', appointment.idRescheduledTo);
+                }
+
+                mainContent.appendChild(detailsList);
+
+            } catch (error) {
+                console.error(error);
+                alert(error.message || 'An unknown error occurred while creating the appointment.');
+            }
+        });
+
+        document.getElementById('undo-selection').addEventListener('click', () => {
+            document.getElementById('appointment-form').hidden = true;
+        });
+
+        document.getElementById('is-reschedule').addEventListener('change', () =>
+        {
+
+        });
+    </script>
+</th:block>
+</body>

@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head th:replace="~{fragments/head :: commonHead('MediApp')}"></head> <!-- Remember to change hte title in commonHead-->
+<body th:replace="~{fragments/body :: bodyOutline}">
+<th:block th:fragment="mainContent">
+    <div class="govuk-heading-xl">
+        <p>Welcome to MediApp</p>
+    </div>
+    <p class="govuk-body">Press a button below to get started.</p>
+    <div class="govuk-body">
+        <a href="/patients/create" class="govuk-button">Create A Patient</a>
+        <a href="/appointments/create" class="govuk-button">Create An Appointment</a>
+        <a href="/appointments/view" class="govuk-button">View & Edit Appointments</a>
+    </div>
+</th:block>
+</body>
+</html>

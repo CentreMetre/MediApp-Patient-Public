@@ -1,0 +1,230 @@
+<th:block th:fragment="patientLookup">
+    <section>
+        <h2 class="govuk-heading-m">Patient Lookup</h2>
+
+        <!-- Search area -->
+        <div id="patient-search-area">
+            <div class="govuk-form-group">
+                <label class="govuk-label" for="first-name">First Name</label>
+                <input class="govuk-input" id="first-name" name="first-name" type="text" placeholder="Enter first name">
+            </div>
+            <div class="govuk-form-group">
+                <label class="govuk-label" for="last-name">Last Name</label>
+                <input class="govuk-input" id="last-name" name="last-name" type="text" placeholder="Enter last name">
+            </div>
+            <div class="govuk-form-group">
+                <label class="govuk-label" for="date-of-birth">Date of Birth</label>
+                <input class="govuk-input" id="date-of-birth" name="date-of-birth" type="date">
+            </div>
+
+            <!-- Search Results -->
+            <div class="lookup-results govuk-body" id="lookup-results" style="display: none;">
+                <p>Select a patient:</p>
+                <div id="patient-list" class="govuk-grid-row"></div>
+            </div>
+            <div id="searching-indicator" style="display:none; font-style: italic; margin-bottom: 10px;" hidden>
+                Searching...
+            </div>
+        </div>
+
+        <!-- Selected Patient Card Area -->
+        <div class="govuk-body" id="selected-patient-area" style="display:none;">
+            <h3 class="govuk-heading-m">Selected Patient</h3>
+            <div id="selected-patient-card"></div>
+            <button id="undo-selection" class="govuk-button" type="button">Undo selection</button>
+        </div>
+
+        <!-- Hidden fields to pass selected patient info -->
+        <input type="hidden" id="patient-name" name="patientName" />
+        <input type="hidden" id="nhs-number" name="nhsNumber" />
+        <input type="hidden" id="dob" name="dateOfBirth" />
+    </section>
+
+    <script type="module">
+        import { startSearchingAnimation } from '/js/utils.js';
+
+        const inputs = ['first-name', 'last-name', 'date-of-birth'];
+
+        inputs.forEach(id => {
+            document.getElementById(id).addEventListener('input', searchPatients);
+        });
+
+        async function searchPatients() {
+            let searchingInterval = startSearchingAnimation(document.getElementById('searching-indicator'));
+            const firstName = document.getElementById('first-name').value.trim();
+            const lastName = document.getElementById('last-name').value.trim();
+            const dateOfBirth = document.getElementById('date-of-birth').value;
+
+            if (!firstName && !lastName && !dateOfBirth) {
+                clearResults();
+                return;
+            }
+
+            const params = new URLSearchParams();
+            if (firstName) params.append('firstName', firstName);
+            if (lastName) params.append('lastName', lastName);
+            if (dateOfBirth) params.append('dateOfBirth', dateOfBirth);
+
+            try {
+                clearInterval(searchingInterval);
+                const response = await fetch(`/api/patients/search?${params.toString()}`);
+                if (!response.ok) throw new Error('Failed to fetch patient data');
+
+                const patients = await response.json();
+                const patientList = document.getElementById('patient-list');
+                patientList.innerHTML = '';
+
+                if (patients.length > 0) {
+                    patients.forEach(patient => {
+                        const card = createPatientCard(patient);
+                        patientList.appendChild(card);
+                    });
+                    document.getElementById('lookup-results').style.display = 'block';
+                } else {
+                    clearResults();
+                }
+            } catch (error) {
+                clearResults();
+                console.error('Error fetching patient data:', error);
+            }
+        }
+
+        function createPatientCard(patient) {
+            const card = document.createElement('div');
+            card.className = 'govuk-summary-card'; // full width card
+
+            const titleWrapper = document.createElement('div');
+            titleWrapper.className = 'govuk-summary-card__title-wrapper';
+
+            const cardTitle = document.createElement('h2');
+            cardTitle.className = 'govuk-summary-card__title';
+
+            // Format date of birth to UK format
+            const dob = patient.dateOfBirth ? new Date(patient.dateOfBirth).toLocaleDateString('en-GB') : '';
+            cardTitle.textContent = `${patient.firstName} ${patient.lastName} (${dob}) - ${patient.nhsNumber}`;
+
+            const cardActions = document.createElement('ul');
+            cardActions.className = 'govuk-summary-card__actions';
+
+            const actionItem = document.createElement('li');
+            actionItem.className = 'govuk-summary-card__action';
+
+            const usePatientLink = document.createElement('a');
+            usePatientLink.className = 'govuk-link govuk-link--no-visited-state';
+            usePatientLink.href = '#';
+            usePatientLink.textContent = 'Use this patient';
+
+            usePatientLink.addEventListener('click', function(e) {
+                e.preventDefault();
+                selectPatient(patient);
+            });
+
+            actionItem.appendChild(usePatientLink);
+            cardActions.appendChild(actionItem);
+
+            titleWrapper.appendChild(cardTitle);
+            titleWrapper.appendChild(cardActions);
+
+            const cardContent = document.createElement('div');
+            cardContent.className = 'govuk-summary-card__content';
+
+            const summaryList = document.createElement('dl');
+            summaryList.className = 'govuk-summary-list';
+
+            for (const key in patient) {
+                if (!patient.hasOwnProperty(key)) continue;
+
+                const listRow = document.createElement('div');
+                listRow.className = 'govuk-summary-list__row';
+
+                const listKey = document.createElement('dt');
+                listKey.className = 'govuk-summary-list__key';
+                listKey.textContent = formatKey(key) + ':';
+
+                const listValue = document.createElement('dd');
+                listValue.className = 'govuk-summary-list__value';
+
+                if (key === 'dateOfBirth' && patient[key]) {
+                    listValue.textContent = new Date(patient[key]).toLocaleDateString('en-GB');
+                } else {
+                    listValue.textContent = patient[key] || '—';
+                }
+
+                listRow.appendChild(listKey);
+                listRow.appendChild(listValue);
+                summaryList.appendChild(listRow);
+            }
+
+            cardContent.appendChild(summaryList);
+            card.appendChild(titleWrapper);
+            card.appendChild(cardContent);
+
+            return card;
+        }
+
+        function formatKey(key) {
+            const withSpaces = key.replace(/([A-Z])/g, ' $1');
+            return withSpaces.charAt(0).toUpperCase() + withSpaces.slice(1).trim();
+        }
+
+        function clearResults() {
+            document.getElementById('lookup-results').style.display = 'none';
+            document.getElementById('patient-list').innerHTML = '';
+        }
+
+        function selectPatient(patient) {
+            const name = `${patient.firstName} ${patient.lastName}`;
+            const nhsNumber = patient.nhsNumber || '';
+            const dobValue = patient.dateOfBirth || '';
+
+            // Set hidden inputs
+            document.getElementById('patient-name').value = name;
+            document.getElementById('nhs-number').value = nhsNumber;
+            document.getElementById('dob').value = dobValue;
+
+            // Show selected patient card area and hide search
+            document.getElementById('patient-search-area').style.display = 'none';
+            document.getElementById('lookup-results').style.display = 'none';
+
+            const selectedPatientCard = document.getElementById('selected-patient-card');
+            selectedPatientCard.innerHTML = '';  // Clear any existing content
+            selectedPatientCard.appendChild(createPatientCard(patient));
+
+            document.getElementById('selected-patient-area').style.display = 'block';
+
+            const event = new CustomEvent('patientSelected', {
+                detail: { name, nhsNumber, dateOfBirth: dobValue }
+            });
+            document.dispatchEvent(event);
+        }
+
+        document.getElementById('undo-selection').addEventListener('click', () => {
+            // Clear hidden inputs
+            document.getElementById('patient-name').value = '';
+            document.getElementById('nhs-number').value = '';
+            document.getElementById('dob').value = '';
+
+            // Clear selected patient card
+            document.getElementById('selected-patient-card').innerHTML = '';
+
+            // Show search area again
+            document.getElementById('patient-search-area').style.display = 'block';
+            document.getElementById('selected-patient-area').style.display = 'none';
+
+            // Clear previous results and inputs for fresh search
+            clearResults();
+            inputs.forEach(id => {
+                document.getElementById(id).value = '';
+            });
+
+            const name = ``;
+            const nhsNumber = '';
+            const dobValue = '';
+
+            const event = new CustomEvent('patientSelected', {
+                detail: { name, nhsNumber, dateOfBirth: dobValue }
+            });
+            document.dispatchEvent(event);
+        });
+    </script>
+</th:block>
